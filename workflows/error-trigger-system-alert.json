@@ -20,7 +20,7 @@
       "parameters": {
         "resource": "message",
         "operation": "send",
-        "sendTo": "a.vl.nazarova@gmail.com",
+        "sendTo": "alerts@example.com",
         "subject": "={{ \"[n8n] Workflow failed: \" + $json.workflow.name }}",
         "message": "={{ \"A workflow failed and needs attention.\\n\\nWorkflow: \" + $json.workflow.name + \" (\" + $json.workflow.id + \")\\nFailed node: \" + ($json.execution.lastNodeExecuted || 'unknown') + \"\\nError: \" + ($json.execution.error && $json.execution.error.message ? $json.execution.error.message : JSON.stringify($json.execution.error)) + \"\\n\\nExecution: \" + ($json.execution.url || $json.execution.id) }}",
         "options": {}

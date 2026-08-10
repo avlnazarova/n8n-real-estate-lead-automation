@@ -130,7 +130,7 @@
       "parameters": {
         "resource": "message",
         "operation": "send",
-        "sendTo": "a.vl.nazarova@gmail.com",
+        "sendTo": "alerts@example.com",
         "subject": "={{ \"Zoho push failed for lead \" + $('Prepare Zoho Fields').item.json.leadRecordId }}",
         "message": "={{ \"Pushing a qualified lead to Zoho CRM failed after retries.\\n\\nAirtable Lead record: \" + $('Prepare Zoho Fields').item.json.leadRecordId + \"\\nName: \" + $('Prepare Zoho Fields').item.json.firstName + \" \" + $('Prepare Zoho Fields').item.json.lastName + \"\\nEmail: \" + $('Prepare Zoho Fields').item.json.email + \"\\n\\nPlease create this lead in Zoho manually and check the Zoho credential/connection.\" }}",
         "options": {}
