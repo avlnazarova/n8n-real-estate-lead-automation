@@ -1,0 +1,130 @@
+{
+  "id": "PsmMIhkQ7FtmTCvp",
+  "name": "Nurture Drip Scheduler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "schedule_trigger",
+      "name": "Nurture Check Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [-32, 0],
+      "parameters": {
+        "rule": { "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 9 }] }
+      }
+    },
+    {
+      "id": "find_due",
+      "name": "Find Due Nurture Leads",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [208, 0],
+      "parameters": {
+        "operation": "search",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "filterByFormula": "AND({Status}='Nurture', {NextTouchAt} <= NOW())",
+        "options": {}
+      },
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "id": "get_contact",
+      "name": "Get Contact for Touch",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [432, 0],
+      "parameters": {
+        "operation": "get",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Contacts" },
+        "id": "={{ $json.fields.ContactId[0] }}",
+        "options": {}
+      },
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "id": "send_touch",
+      "name": "Send Nurture Touch",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [656, 0],
+      "parameters": {
+        "operation": "sendTemplate",
+        "phoneNumberId": "1152000724672392",
+        "recipientPhoneNumber": "={{ $json.fields.Phone }}",
+        "template": "hello_world|en_US"
+      },
+      "credentials": { "whatsAppApi": { "id": "eW0YJZhe0uEM7oJB", "name": "WhatsApp account" } },
+      "webhookId": "0d3b9ce2-31df-47d5-977d-214000bc25d6"
+    },
+    {
+      "id": "set_record_id",
+      "name": "Set Record Id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "id", "value": "={{ $('Find Due Nurture Leads').item.json.id }}", "type": "string" }
+          ]
+        },
+        "options": { "includeOtherFields": true }
+      }
+    },
+    {
+      "id": "update_touch_dates",
+      "name": "Update Touch Dates",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [1104, 0],
+      "parameters": {
+        "operation": "update",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "LastContactedAt": "={{ $now.toISO() }}",
+            "NextTouchAt": "={{ $now.plus(90, 'days').toISO() }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "LastContactedAt", "displayName": "LastContactedAt", "type": "dateTime", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "NextTouchAt", "displayName": "NextTouchAt", "type": "dateTime", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    }
+  ],
+  "connections": {
+    "Nurture Check Schedule": {
+      "main": [[{ "node": "Find Due Nurture Leads", "type": "main", "index": 0 }]]
+    },
+    "Find Due Nurture Leads": {
+      "main": [[{ "node": "Get Contact for Touch", "type": "main", "index": 0 }]]
+    },
+    "Get Contact for Touch": {
+      "main": [[{ "node": "Send Nurture Touch", "type": "main", "index": 0 }]]
+    },
+    "Send Nurture Touch": {
+      "main": [[{ "node": "Set Record Id", "type": "main", "index": 0 }]]
+    },
+    "Set Record Id": {
+      "main": [[{ "node": "Update Touch Dates", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

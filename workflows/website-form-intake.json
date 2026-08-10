@@ -1,0 +1,136 @@
+{
+  "id": "qkzFoyyhrueMuU8f",
+  "name": "Website Form Intake",
+  "active": true,
+  "nodes": [
+    {
+      "id": "website_webhook",
+      "name": "Website Lead Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "website-lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "8a7b7d14-f7e9-4cf0-b012-b30e3b98ee7c"
+    },
+    {
+      "id": "validate_normalize",
+      "name": "Validate & Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, 0],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\n\nconst name = body.name || '';\nconst email = body.email || '';\nconst phone = body.phone || '';\nconst territory = body.territory || '';\n\nif (!name || (!email && !phone)) {\n  return [{ json: { valid: false, error: 'Missing required fields: name and at least one of email or phone are required.' } }];\n}\n\nfunction generateId() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\nreturn [{ json: {\n  valid: true,\n  name,\n  email,\n  phone,\n  source: 'Website',\n  territory,\n  leadId: generateId()\n} }];"
+      }
+    },
+    {
+      "id": "check_valid",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [500, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "call_upsert2",
+      "name": "Call Upsert Lead to Airtable",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [750, -100],
+      "parameters": {
+        "source": "database",
+        "mode": "each",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qoWTbbW1k2JowGud",
+          "cachedResultName": "Upsert Lead to Airtable"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "phone": "={{ $json.phone }}",
+            "source": "={{ $json.source }}",
+            "territory": "={{ $json.territory }}",
+            "leadId": "={{ $json.leadId }}"
+          },
+          "schema": [
+            { "id": "name", "displayName": "name", "type": "string", "required": false, "display": true },
+            { "id": "email", "displayName": "email", "type": "string", "required": false, "display": true },
+            { "id": "phone", "displayName": "phone", "type": "string", "required": false, "display": true },
+            { "id": "source", "displayName": "source", "type": "string", "required": false, "display": true },
+            { "id": "territory", "displayName": "territory", "type": "string", "required": false, "display": true },
+            { "id": "leadId", "displayName": "leadId", "type": "string", "required": false, "display": true }
+          ]
+        }
+      }
+    },
+    {
+      "id": "success_response",
+      "name": "Success Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1000, -100],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": true,\n  \"message\": \"Thanks! We'll be in touch shortly.\"\n}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "error_response",
+      "name": "Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [750, 100],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: $json.error } }}",
+        "options": { "responseCode": 400 }
+      }
+    }
+  ],
+  "connections": {
+    "Website Lead Form": {
+      "main": [[{ "node": "Validate & Normalize", "type": "main", "index": 0 }]]
+    },
+    "Validate & Normalize": {
+      "main": [[{ "node": "Is Valid?", "type": "main", "index": 0 }]]
+    },
+    "Is Valid?": {
+      "main": [
+        [{ "node": "Call Upsert Lead to Airtable", "type": "main", "index": 0 }],
+        [{ "node": "Error Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Call Upsert Lead to Airtable": {
+      "main": [[{ "node": "Success Response", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

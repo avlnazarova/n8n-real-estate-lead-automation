@@ -1,0 +1,147 @@
+{
+  "id": "NIVjxJhDWInyswLO",
+  "name": "WhatsApp Kickoff Conversation",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "authentication": "airtableTokenApi",
+        "baseId": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "tableId": { "__rl": true, "mode": "id", "value": "Leads" },
+        "triggerField": "CreatedAt",
+        "additionalFields": {}
+      },
+      "id": "airtable_trigger",
+      "name": "New Lead Created",
+      "type": "n8n-nodes-base.airtableTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "parameters": {
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Contacts" },
+        "id": "={{ $json.fields.ContactId[0] }}",
+        "options": {}
+      },
+      "id": "get_contact",
+      "name": "Get Linked Contact",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [256, 0],
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "parameters": {
+        "phoneNumberId": "1152000724672392",
+        "recipientPhoneNumber": "={{ $json.fields.Phone }}",
+        "template": "hello_world|en_US"
+      },
+      "id": "send_whatsapp",
+      "name": "Send WhatsApp Kickoff",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [512, 0],
+      "webhookId": "8571bef7-b219-46f8-86ae-fa425a1dc938",
+      "credentials": {
+        "whatsAppApi": { "id": "eW0YJZhe0uEM7oJB", "name": "WhatsApp account" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "id", "value": "={{ $('New Lead Created').item.json.id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "957c38d0-d59e-4b95-bc25-a2d5053384a6",
+      "name": "Set Record Id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [704, 0]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appFTJZWZqYnKUs5d",
+          "mode": "list",
+          "cachedResultName": "Real Estate Leads",
+          "cachedResultUrl": "https://airtable.com/appFTJZWZqYnKUs5d"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblLBeiXFuF1HkkNC",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://airtable.com/appFTJZWZqYnKUs5d/tblLBeiXFuF1HkkNC"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "Status": "Qualifying",
+            "ConversationSessionId": "={{ $('Get Linked Contact').item.json.fields.Phone.replace('+', '') }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            {
+              "id": "Status", "displayName": "Status", "type": "options", "required": false, "display": true, "canBeUsedToMatch": true,
+              "options": [
+                { "name": "New", "value": "New" },
+                { "name": "Qualifying", "value": "Qualifying" },
+                { "name": "Qualified", "value": "Qualified" },
+                { "name": "Nurture", "value": "Nurture" }
+              ]
+            },
+            { "id": "ConversationSessionId", "displayName": "ConversationSessionId", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "update_lead",
+      "name": "Update Lead Status",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [912, 0],
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    }
+  ],
+  "connections": {
+    "New Lead Created": {
+      "main": [[{ "node": "Get Linked Contact", "type": "main", "index": 0 }]]
+    },
+    "Get Linked Contact": {
+      "main": [[{ "node": "Send WhatsApp Kickoff", "type": "main", "index": 0 }]]
+    },
+    "Send WhatsApp Kickoff": {
+      "main": [[{ "node": "Set Record Id", "type": "main", "index": 0 }]]
+    },
+    "Set Record Id": {
+      "main": [[{ "node": "Update Lead Status", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

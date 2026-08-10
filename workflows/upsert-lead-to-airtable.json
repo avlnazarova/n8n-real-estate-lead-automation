@@ -1,0 +1,144 @@
+{
+  "id": "qoWTbbW1k2JowGud",
+  "name": "Upsert Lead to Airtable",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "name" },
+            { "name": "email" },
+            { "name": "phone" },
+            { "name": "source" },
+            { "name": "territory" },
+            { "name": "leadId" }
+          ]
+        }
+      },
+      "id": "exec_trigger",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [-32, 0]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Contacts" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone }}"
+          },
+          "matchingColumns": ["Phone"],
+          "schema": [
+            { "id": "Name", "displayName": "Name", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "Email", "displayName": "Email", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "Phone", "displayName": "Phone", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "upsert_lead",
+      "name": "Upsert Contact",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [256, 0],
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "ok", "value": true, "type": "boolean" },
+            { "id": "2", "name": "contactRecordId", "value": "={{ $('Upsert Contact').item.json.id }}", "type": "string" },
+            { "id": "3", "name": "leadRecordId", "value": "={{ $json.id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [752, 0]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "LeadId": "={{ $('When Executed by Another Workflow').item.json.leadId }}",
+            "ContactId": "={{ [$json.id] }}",
+            "Source": "={{ $('When Executed by Another Workflow').item.json.source }}",
+            "Status": "New",
+            "Territory": "={{ $('When Executed by Another Workflow').item.json.territory }}"
+          },
+          "matchingColumns": ["LeadId"],
+          "schema": [
+            { "id": "LeadId", "displayName": "LeadId", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "ContactId", "displayName": "ContactId", "type": "array", "required": false, "display": true, "canBeUsedToMatch": false },
+            {
+              "id": "Source", "displayName": "Source", "type": "options", "required": false, "display": true, "canBeUsedToMatch": false,
+              "options": [
+                { "name": "Instagram", "value": "Instagram" },
+                { "name": "Facebook", "value": "Facebook" },
+                { "name": "Website", "value": "Website" }
+              ]
+            },
+            {
+              "id": "Status", "displayName": "Status", "type": "options", "required": false, "display": true, "canBeUsedToMatch": false,
+              "options": [
+                { "name": "New", "value": "New" },
+                { "name": "Qualifying", "value": "Qualifying" },
+                { "name": "Qualified", "value": "Qualified" },
+                { "name": "Nurture", "value": "Nurture" }
+              ]
+            },
+            { "id": "Territory", "displayName": "Territory", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "upsert_lead_row",
+      "name": "Upsert Lead",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [512, 0],
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "Upsert Contact", "type": "main", "index": 0 }]]
+    },
+    "Upsert Contact": {
+      "main": [[{ "node": "Upsert Lead", "type": "main", "index": 0 }]]
+    },
+    "Upsert Lead": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

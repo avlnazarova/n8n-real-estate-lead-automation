@@ -1,0 +1,44 @@
+{
+  "id": "UldxY2v3FM19a2C2",
+  "name": "Error Trigger - System Alert",
+  "active": true,
+  "nodes": [
+    {
+      "id": "error_trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [-32, 0],
+      "parameters": {}
+    },
+    {
+      "id": "send_error_alert",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [208, 0],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "a.vl.nazarova@gmail.com",
+        "subject": "={{ \"[n8n] Workflow failed: \" + $json.workflow.name }}",
+        "message": "={{ \"A workflow failed and needs attention.\\n\\nWorkflow: \" + $json.workflow.name + \" (\" + $json.workflow.id + \")\\nFailed node: \" + ($json.execution.lastNodeExecuted || 'unknown') + \"\\nError: \" + ($json.execution.error && $json.execution.error.message ? $json.execution.error.message : JSON.stringify($json.execution.error)) + \"\\n\\nExecution: \" + ($json.execution.url || $json.execution.id) }}",
+        "options": {}
+      },
+      "credentials": { "gmailOAuth2": { "id": "7jKyHvm5C8RIEeHn", "name": "Gmail account" } },
+      "webhookId": "78eb20ef-9798-48b9-a26f-e1887a4620f6"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Send Error Alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "id": "rtGlfifVaOoBtZ5k",
+  "name": "Enroll Lead in Nurture",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "leadRecordId" },
+            { "name": "territory" },
+            { "name": "timeline" },
+            { "name": "preApprovalStatus" }
+          ]
+        }
+      },
+      "id": "exec_trigger",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [-32, 0]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "LastContactedAt": "={{ $now.toISO() }}",
+            "NextTouchAt": "={{ $now.plus(90, 'days').toISO() }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "LastContactedAt", "displayName": "LastContactedAt", "type": "dateTime", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "NextTouchAt", "displayName": "NextTouchAt", "type": "dateTime", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set_touch_dates",
+      "name": "Set Nurture Touch Dates",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [320, 0],
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "ok", "value": true, "type": "boolean" },
+            { "id": "2", "name": "nextTouchAt", "value": "={{ $json.fields.NextTouchAt }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format_response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [512, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "id", "value": "={{ $json.leadRecordId }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8e40649a-b5f7-457b-aca5-c042f8efbf77",
+      "name": "Set Record Id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [144, 0]
+    }
+  ],
+  "connections": {
+    "Set Nurture Touch Dates": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "Set Record Id", "type": "main", "index": 0 }]]
+    },
+    "Set Record Id": {
+      "main": [[{ "node": "Set Nurture Touch Dates", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

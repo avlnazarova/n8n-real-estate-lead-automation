@@ -1,0 +1,207 @@
+{
+  "id": "hpQ4M2nM0tEJajsy",
+  "name": "Push Qualified Lead to Zoho CRM",
+  "active": true,
+  "nodes": [
+    {
+      "id": "exec_trigger",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [-32, 0],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "leadRecordId" },
+            { "name": "contactRecordId" },
+            { "name": "territory" },
+            { "name": "budget", "type": "number" },
+            { "name": "timeline" },
+            { "name": "preApprovalStatus" },
+            { "name": "source" },
+            { "name": "leadId" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get_contact",
+      "name": "Get Contact",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [208, 0],
+      "parameters": {
+        "operation": "get",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Contacts" },
+        "id": "={{ $json.contactRecordId }}",
+        "options": {}
+      },
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "id": "prepare_zoho_fields",
+      "name": "Prepare Zoho Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [432, 0],
+      "parameters": {
+        "jsCode": "const trigger = $('When Executed by Another Workflow').item.json;\nconst contact = $input.first().json.fields || {};\nconst fullName = (contact.Name || '').trim();\nconst parts = fullName.split(/\\s+/).filter(Boolean);\nconst firstName = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';\nconst lastName = parts.length > 1 ? parts[parts.length - 1] : (fullName || 'Unknown');\n\nreturn [{ json: {\n  firstName,\n  lastName,\n  email: contact.Email || '',\n  phone: contact.Phone || '',\n  leadRecordId: trigger.leadRecordId,\n  leadId: trigger.leadId,\n  territory: trigger.territory,\n  budget: trigger.budget,\n  timeline: trigger.timeline,\n  preApprovalStatus: trigger.preApprovalStatus,\n  source: trigger.source\n} }];"
+      }
+    },
+    {
+      "id": "zoho_push",
+      "name": "Push to Zoho CRM",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [656, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "resource": "lead",
+        "operation": "upsert",
+        "lastName": "={{ $json.lastName }}",
+        "additionalFields": {
+          "First_Name": "={{ $json.firstName }}",
+          "Email": "={{ $json.email }}",
+          "Phone": "={{ $json.phone }}",
+          "Lead_Source": "={{ $json.source }}",
+          "Description": "={{ \"Territory: \" + $json.territory + \"\\nBudget: \" + $json.budget + \"\\nTimeline: \" + $json.timeline + \"\\nPre-approval: \" + $json.preApprovalStatus + \"\\n\\nQualified via WhatsApp AI assistant.\" }}",
+          "customFields": {
+            "customFields": [
+              { "fieldId": "Inquiry_ID", "value": "={{ $json.leadId }}" }
+            ]
+          }
+        },
+        "Company": "Individual Buyer"
+      },
+      "credentials": { "zohoOAuth2Api": { "id": "nlrJR7dAZesrTnc0", "name": "Zoho account" } },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "update_zoho_id",
+      "name": "Update Lead with Zoho ID",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [880, -120],
+      "parameters": {
+        "operation": "update",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "ZohoLeadID": "={{ $('Push to Zoho CRM').item.json.id }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "ZohoLeadID", "displayName": "ZohoLeadID", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "id": "format_success",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1104, -120],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "ok", "value": true, "type": "boolean" },
+            { "id": "2", "name": "zohoLeadId", "value": "={{ $('Push to Zoho CRM').item.json.id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "zoho_error_alert",
+      "name": "Send Zoho Push Failed Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [880, 160],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "a.vl.nazarova@gmail.com",
+        "subject": "={{ \"Zoho push failed for lead \" + $('Prepare Zoho Fields').item.json.leadRecordId }}",
+        "message": "={{ \"Pushing a qualified lead to Zoho CRM failed after retries.\\n\\nAirtable Lead record: \" + $('Prepare Zoho Fields').item.json.leadRecordId + \"\\nName: \" + $('Prepare Zoho Fields').item.json.firstName + \" \" + $('Prepare Zoho Fields').item.json.lastName + \"\\nEmail: \" + $('Prepare Zoho Fields').item.json.email + \"\\n\\nPlease create this lead in Zoho manually and check the Zoho credential/connection.\" }}",
+        "options": {}
+      },
+      "credentials": { "gmailOAuth2": { "id": "7jKyHvm5C8RIEeHn", "name": "Gmail account" } },
+      "webhookId": "d536384c-a253-4a48-bcc8-5c33a737c936"
+    },
+    {
+      "id": "format_error",
+      "name": "Format Error Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1104, 160],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "ok", "value": false, "type": "boolean" },
+            { "id": "2", "name": "error", "value": "Zoho push failed after retries; alert sent.", "type": "string" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa387ba4-df94-4dec-a7e8-c60788a58f72",
+      "name": "Set Record Id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, -260],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "id", "value": "={{ $('Prepare Zoho Fields').item.json.leadRecordId }}", "type": "string" }
+          ]
+        },
+        "options": { "includeOtherFields": true }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "Get Contact", "type": "main", "index": 0 }]]
+    },
+    "Get Contact": {
+      "main": [[{ "node": "Prepare Zoho Fields", "type": "main", "index": 0 }]]
+    },
+    "Prepare Zoho Fields": {
+      "main": [[{ "node": "Push to Zoho CRM", "type": "main", "index": 0 }]]
+    },
+    "Push to Zoho CRM": {
+      "main": [
+        [{ "node": "Set Record Id", "type": "main", "index": 0 }],
+        [{ "node": "Send Zoho Push Failed Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Update Lead with Zoho ID": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Send Zoho Push Failed Alert": {
+      "main": [[{ "node": "Format Error Response", "type": "main", "index": 0 }]]
+    },
+    "Set Record Id": {
+      "main": [[{ "node": "Update Lead with Zoho ID", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}

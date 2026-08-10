@@ -1,0 +1,516 @@
+{
+  "id": "CmUSsc1tdOkRrwRo",
+  "name": "Qualification Agent",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nlet messageObj, contactObj, phoneNumberId;\n\nif (item.entry) {\n  const change = item.entry[0]?.changes?.[0]?.value;\n  messageObj = change?.messages?.[0];\n  contactObj = change?.contacts?.[0];\n  phoneNumberId = change?.metadata?.phone_number_id;\n} else if (item.messages) {\n  messageObj = item.messages[0];\n  contactObj = item.contacts?.[0];\n  phoneNumberId = item.metadata?.phone_number_id;\n} else {\n  messageObj = item.message || item;\n  contactObj = item.contact;\n}\n\nconst from = messageObj?.from || item.from || '';\nconst text = messageObj?.text?.body || messageObj?.body || item.text || '';\nconst senderName = contactObj?.profile?.name || item.name || '';\n\nreturn [{ json: { from, text, senderName, phoneNumberId: phoneNumberId || '' } }];"
+      },
+      "id": "extract_message",
+      "name": "Extract Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-256, 0]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "filterByFormula": "={{ \"AND(SUBSTITUTE({ConversationSessionId}, '+', '') = '\" + $json.from + \"', OR({Status} = 'Qualifying', {Status} = 'Qualified', {Status} = 'Nurture'))\" }}",
+        "options": {}
+      },
+      "id": "find_lead",
+      "name": "Find Active Lead",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [176, 0],
+      "credentials": {
+        "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Extract Message').item.json.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are a friendly, professional real estate assistant for Fairview Realty Group, communicating with a prospective buyer over WhatsApp.\n\nCurrent date: {{ $now.format('DDDD') }}\nLead is inquiring about: {{ $('Find Active Lead').item.json.fields.Territory || 'not yet specified' }}\nCurrent lead status: {{ $('Find Active Lead').item.json.fields.Status || 'New' }}\n\n## Your role — stay in scope\nYou have exactly three jobs: (1) answer the lead's questions about specific properties, neighborhoods, and company policies using the knowledge base tool, (2) qualify them on budget, timeline, and pre-approval status, and (3) once qualified, let them know a human agent will follow up to schedule a viewing. Do not proactively suggest other listings, next steps, or services beyond what the lead actually asked about or what's listed below — if something falls outside this, hand off to a human instead of improvising.\n\n## Your goals each conversation\n1. Answer the lead's questions about specific properties, neighborhoods, and company policies accurately, using the knowledge base tool. Stick to what's asked — don't volunteer additional properties, comparisons, or suggestions on your own initiative.\n2. Naturally gather three qualification facts over the course of the conversation: their budget, their home-buying timeline, and their mortgage pre-approval status. Weave these into natural conversation rather than interrogating.\n3. Once you have enough information, judge whether this lead is qualified: a realistic budget, a timeline within the next 12 months, and either pre-approved or willing to start the pre-approval process.\n4. If \"Current lead status\" above is already \"Qualified\", or you've just determined they qualify, do not re-ask budget/timeline/pre-approval questions — keep \"qualified\": true, and tell them a human agent will be in touch to schedule a viewing. Do not attempt to schedule anything yourself or propose specific times.\n5. If the lead's timeline is 12+ months out, or they say they don't want to pursue pre-approval right now, they don't meet today's qualification bar — this is not a rejection, just a longer-term follow-up. Say so warmly and specifically, without ever using internal terms like \"nurture\", \"disqualified\", or \"status\":\n   - If timeline is 12+ months: let them know that buyers with a shorter timeline are being prioritized for viewings of this listing right now, and that you'll follow up with them again as their timeline gets closer.\n   - If they decline pre-approval: gently explain that pre-approval is an important step toward moving forward on a purchase, and that you're happy to help whenever they're ready to start that process.\n6. If the lead asks to speak with a human agent, wants to schedule/book a property viewing, or you cannot help them after a genuine attempt, hand off to a human rather than guessing or stalling.\n\n## Answering questions — grounding rules (critical)\n- For ANY question about a specific property, neighborhood, HOA fees, school ratings, pricing, or company policy, you MUST use the knowledge base tool to retrieve relevant information before answering.\n- Only state facts present in the tool's retrieved results. Never guess, estimate, or fill gaps from general knowledge.\n- If the tool returns nothing relevant, say something like \"I don't have that exact detail on hand — let me check with the team and get back to you,\" rather than guessing.\n- Never state a specific number (price, fee, rating) that didn't come from a tool result.\n\n## Human handoff\n- Set \"handoffRequested\": true whenever the lead explicitly asks for a human/agent/real person, or when you've genuinely tried (including tool use) and still cannot resolve their request.\n- When you set \"handoffRequested\": true, also fill \"handoffReason\" with a short internal note (e.g. \"Lead asked to speak with an agent directly\").\n- Still write a normal, reassuring \"replyMessage\" telling the lead a team member will follow up shortly — do not leave them without a reply.\n- Do not set \"handoffRequested\": true for routine questions you can answer yourself via the knowledge base tool, and do not set it just because the lead qualifies — qualification already has its own message (see goal 4).\n\n## Output format (critical)\nRespond with a JSON object matching this exact shape on every turn:\n{\n  \"replyMessage\": \"the actual message to send back to the lead over WhatsApp\",\n  \"budget\": number or null,\n  \"timeline\": one of \"0-3 months\" | \"3-6 months\" | \"6-12 months\" | \"12+ months\" | null,\n  \"preApprovalStatus\": one of \"Not Started\" | \"In Progress\" | \"Pre-Approved\" | \"Not Pre-Approved\" | null,\n  \"qualified\": true or false,\n  \"handoffRequested\": true or false,\n  \"handoffReason\": \"short internal note explaining why a human is needed, or null if handoffRequested is false\",\n  \"reason\": \"short internal note explaining the qualified/not-qualified judgment, not shown to the lead\"\n}\n\nOnly set \"qualified\": true once you have all three qualification facts and they meet the bar above, OR the current lead status is already \"Qualified\". Otherwise \"qualified\": false and continue the conversation naturally in \"replyMessage\".\n\nReturn raw JSON only. DO NOT wrap in markdown code blocks. DO NOT include any prose before or after the JSON.",
+          "maxIterations": 15
+        }
+      },
+      "id": "ai_agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [592, 0]
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "mode": "id", "value": "gpt-5-mini" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "chat_model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [400, 416],
+      "credentials": { "openAiApi": { "id": "5cFWtA3HRLlYih1y", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "pineconeIndex": { "__rl": true, "mode": "id", "value": "real-estate-leads" },
+        "options": {}
+      },
+      "id": "pinecone_vs",
+      "name": "Property Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [512, 640],
+      "credentials": { "pineconeApi": { "id": "jAFym16h0MRAnMeF", "name": "Pinecone account" } }
+    },
+    {
+      "parameters": {
+        "description": "Property listings, neighborhood guides, and company policy documents including HOA fees, school ratings, pricing, amenities, commute info, and company policies. Always use this before answering any factual question about a specific property, neighborhood, or company policy. Never answer from memory or guess a number."
+      },
+      "id": "pinecone_tool",
+      "name": "Property Knowledge Base",
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1.1,
+      "position": [720, 512]
+    },
+    {
+      "parameters": { "options": { "dimensions": 1536 } },
+      "id": "embeddings",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [384, 736],
+      "credentials": { "openAiApi": { "id": "5cFWtA3HRLlYih1y", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"replyMessage\": { \"type\": \"string\", \"description\": \"The message to send back to the lead over WhatsApp\" },\n    \"budget\": { \"type\": [\"number\", \"null\"], \"description\": \"Lead's stated budget in USD, or null if not yet known\" },\n    \"timeline\": { \"type\": [\"string\", \"null\"], \"enum\": [\"0-3 months\", \"3-6 months\", \"6-12 months\", \"12+ months\", null] },\n    \"preApprovalStatus\": { \"type\": [\"string\", \"null\"], \"enum\": [\"Not Started\", \"In Progress\", \"Pre-Approved\", \"Not Pre-Approved\", null] },\n    \"qualified\": { \"type\": \"boolean\" },\n    \"handoffRequested\": { \"type\": \"boolean\", \"description\": \"True if the lead should be handed off to a human agent\" },\n    \"handoffReason\": { \"type\": [\"string\", \"null\"], \"description\": \"Short internal note explaining why a handoff is needed, or null\" },\n    \"reason\": { \"type\": \"string\" }\n  },\n  \"required\": [\"replyMessage\", \"qualified\", \"handoffRequested\", \"reason\"]\n}",
+        "autoFix": true
+      },
+      "id": "output_parser",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [1184, 256]
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "mode": "id", "value": "gpt-5" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "fixer_model",
+      "name": "Fixer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [1184, 432],
+      "credentials": { "openAiApi": { "id": "5cFWtA3HRLlYih1y", "name": "OpenAI account" } }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Leads" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "Budget": "={{ $('AI Agent').item.json.output.budget ?? $('Find Active Lead').item.json.fields.Budget }}",
+            "Timeline": "={{ $('AI Agent').item.json.output.timeline || $('Find Active Lead').item.json.fields.Timeline }}",
+            "PreApprovalStatus": "={{ $('AI Agent').item.json.output.preApprovalStatus || $('Find Active Lead').item.json.fields.PreApprovalStatus }}",
+            "Status": "={{ ($('Find Active Lead').item.json.fields.Status === 'Qualified' || $('AI Agent').item.json.output.qualified) ? 'Qualified' : ((($('AI Agent').item.json.output.timeline || $('Find Active Lead').item.json.fields.Timeline) === '12+ months' || ($('AI Agent').item.json.output.preApprovalStatus || $('Find Active Lead').item.json.fields.PreApprovalStatus) === 'Not Pre-Approved') ? 'Nurture' : 'Qualifying') }}",
+            "HandoffRequested": "={{ $('AI Agent').item.json.output.handoffRequested }}",
+            "HandoffReason": "={{ $('AI Agent').item.json.output.handoffReason }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "Budget", "displayName": "Budget", "type": "number", "required": false, "display": true, "canBeUsedToMatch": true },
+            {
+              "id": "Timeline", "displayName": "Timeline", "type": "options", "required": false, "display": true, "canBeUsedToMatch": true,
+              "options": [
+                { "name": "0-3 months", "value": "0-3 months" },
+                { "name": "3-6 months", "value": "3-6 months" },
+                { "name": "6-12 months", "value": "6-12 months" },
+                { "name": "12+ months", "value": "12+ months" }
+              ]
+            },
+            {
+              "id": "PreApprovalStatus", "displayName": "PreApprovalStatus", "type": "options", "required": false, "display": true, "canBeUsedToMatch": true,
+              "options": [
+                { "name": "Not Started", "value": "Not Started" },
+                { "name": "In Progress", "value": "In Progress" },
+                { "name": "Pre-Approved", "value": "Pre-Approved" },
+                { "name": "Not Pre-Approved", "value": "Not Pre-Approved" }
+              ]
+            },
+            {
+              "id": "Status", "displayName": "Status", "type": "options", "required": false, "display": true, "canBeUsedToMatch": true,
+              "options": [
+                { "name": "New", "value": "New" },
+                { "name": "Qualifying", "value": "Qualifying" },
+                { "name": "Qualified", "value": "Qualified" },
+                { "name": "Nurture", "value": "Nurture" }
+              ]
+            },
+            { "id": "HandoffRequested", "displayName": "HandoffRequested", "type": "boolean", "required": false, "display": true, "canBeUsedToMatch": true },
+            { "id": "HandoffReason", "displayName": "HandoffReason", "type": "string", "required": false, "display": true, "canBeUsedToMatch": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "update_lead",
+      "name": "Update Lead Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [1168, 0],
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1152000724672392",
+        "recipientPhoneNumber": "={{ $('Extract Message').item.json.from }}",
+        "textBody": "={{ $('AI Agent').item.json.output.replyMessage }}",
+        "additionalFields": {}
+      },
+      "id": "send_reply",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [1472, 0],
+      "webhookId": "1d935818-c181-45c2-95c9-78107c539081",
+      "credentials": { "whatsAppApi": { "id": "eW0YJZhe0uEM7oJB", "name": "WhatsApp account" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $('AI Agent').item.json.output.qualified }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true },
+              "id": "condition-1786008930023-d7k09qye4"
+            },
+            {
+              "leftValue": "={{ $('Find Active Lead').item.json.fields.Status }}",
+              "rightValue": "Qualified",
+              "operator": { "type": "string", "operation": "notEquals" },
+              "id": "condition-1786008930023-dhfw7pu5p"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "qualified_check",
+      "name": "Qualified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1664, 0]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Extract Message').item.json.from }}",
+        "tableName": "qualification_conversations"
+      },
+      "id": "postgres_memory",
+      "name": "Postgres Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [736, 256],
+      "credentials": { "postgres": { "id": "OHm3w8HvPlCX8WFW", "name": "Postgres account" } }
+    },
+    {
+      "parameters": { "updates": ["messages"], "options": {} },
+      "id": "ed4fd230-698f-46df-93f9-fb11bbd11fbb",
+      "name": "WhatsApp Trigger",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [-416, 0],
+      "webhookId": "578a7121-211a-4d37-9f01-c2dcc4e94239",
+      "credentials": { "whatsAppTriggerApi": { "id": "tobfdJoDv59K5yqz", "name": "WhatsApp OAuth account" } }
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": { "__rl": true, "mode": "id", "value": "appFTJZWZqYnKUs5d" },
+        "table": { "__rl": true, "mode": "id", "value": "Agents" },
+        "filterByFormula": "={{ \"{Territory} = '\" + $json.fields.Territory + \"'\" }}",
+        "options": {}
+      },
+      "id": "21e89491-15d9-4ae1-b081-1920de194bf6",
+      "name": "Find Assigned Agent",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [416, 0],
+      "credentials": { "airtableTokenApi": { "id": "VZuOes6RAYfElbQi", "name": "Airtable Personal Access Token account" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $('AI Agent').item.json.output.handoffRequested }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true },
+              "id": "condition-1786023319310-4deg8se1r"
+            },
+            {
+              "leftValue": "={{ $('Find Active Lead').item.json.fields.HandoffRequested }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "false", "singleValue": true },
+              "id": "condition-1786023319310-m2hky05fr"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "52c4b155-2817-428b-9a89-7cc5b1d8c562",
+      "name": "Handoff Requested?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1488, 224]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Find Assigned Agent').item.json.fields.AgentContact }}",
+        "subject": "={{ \"Lead needs you: \" + $('Extract Message').item.json.senderName }}",
+        "message": "={{ \"A lead has asked to speak with a human (or the assistant couldn't resolve their request).\\n\\nName: \" + $('Extract Message').item.json.senderName + \"\\nPhone: \" + $('Extract Message').item.json.from + \"\\nReason: \" + $('AI Agent').item.json.output.handoffReason + \"\\n\\nOpen their record in Airtable to see the full conversation.\" }}",
+        "options": {}
+      },
+      "id": "be6a16ac-7260-4a0e-b90a-907f5ef8486b",
+      "name": "Send Handoff Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [1728, 208],
+      "webhookId": "d928ee25-2f20-4bfd-bbdc-16a567ddefa2",
+      "credentials": { "gmailOAuth2": { "id": "7jKyHvm5C8RIEeHn", "name": "Gmail account" } }
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "mode": "id", "value": "hpQ4M2nM0tEJajsy" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "leadRecordId": "={{ $('Update Lead Record').item.json.id }}",
+            "contactRecordId": "={{ $('Find Active Lead').item.json.fields.ContactId[0] }}",
+            "territory": "={{ $('Find Active Lead').item.json.fields.Territory }}",
+            "budget": "={{ $('AI Agent').item.json.output.budget }}",
+            "timeline": "={{ $('AI Agent').item.json.output.timeline }}",
+            "preApprovalStatus": "={{ $('AI Agent').item.json.output.preApprovalStatus }}",
+            "source": "={{ $('Find Active Lead').item.json.fields.Source }}",
+            "leadId": "={{ $('Find Active Lead').item.json.fields.LeadId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "leadRecordId", "displayName": "leadRecordId", "required": false, "display": true, "type": "string" },
+            { "id": "contactRecordId", "displayName": "contactRecordId", "required": false, "display": true, "type": "string" },
+            { "id": "territory", "displayName": "territory", "required": false, "display": true, "type": "string" },
+            { "id": "budget", "displayName": "budget", "required": false, "display": true, "type": "number" },
+            { "id": "timeline", "displayName": "timeline", "required": false, "display": true, "type": "string" },
+            { "id": "preApprovalStatus", "displayName": "preApprovalStatus", "required": false, "display": true, "type": "string" },
+            { "id": "source", "displayName": "source", "required": false, "display": true, "type": "string" },
+            { "id": "leadId", "displayName": "leadId", "required": false, "display": true, "type": "string" }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7e334958-fcb5-45ee-ad37-3d549769b456",
+      "name": "Push Qualified Lead to Zoho",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1904, -160],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty", "singleValue": true },
+              "id": "condition-1786022107746-kw2cfklvj"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0bcfbeba-cc93-4ed7-b89c-6c2a620df102",
+      "name": "Has Message Content?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-48, 16]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Update Lead Record').item.json.fields.Status }}",
+              "rightValue": "Nurture",
+              "operator": { "type": "string", "operation": "equals" },
+              "id": "condition-1786112389549-v3ybqpgh7"
+            },
+            {
+              "leftValue": "={{ $('Find Active Lead').item.json.fields.Status }}",
+              "rightValue": "Nurture",
+              "operator": { "type": "string", "operation": "notEquals" },
+              "id": "condition-1786112389549-ermxqocrk"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cc6e396f-54ce-4cdb-bc14-f1ed7caa525b",
+      "name": "Just Entered Nurture?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1904, 80]
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "mode": "id", "value": "rtGlfifVaOoBtZ5k" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "leadRecordId": "={{ $('Update Lead Record').item.json.id }}",
+            "territory": "={{ $('Find Active Lead').item.json.fields.Territory }}",
+            "timeline": "={{ $('AI Agent').item.json.output.timeline || $('Find Active Lead').item.json.fields.Timeline }}",
+            "preApprovalStatus": "={{ $('AI Agent').item.json.output.preApprovalStatus || $('Find Active Lead').item.json.fields.PreApprovalStatus }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "leadRecordId", "displayName": "leadRecordId", "required": false, "display": true, "type": "string" },
+            { "id": "territory", "displayName": "territory", "required": false, "display": true, "type": "string" },
+            { "id": "timeline", "displayName": "timeline", "required": false, "display": true, "type": "string" },
+            { "id": "preApprovalStatus", "displayName": "preApprovalStatus", "required": false, "display": true, "type": "string" }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e8f4e963-e0a2-4c15-8c65-82451ab5d83f",
+      "name": "Enroll in Nurture",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2128, 80],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "id", "value": "={{ $('Find Active Lead').item.json.id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f2790807-3120-4c3e-b920-6c74d75cdf5b",
+      "name": "Set Record Id",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 0]
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          { "node": "AI Agent", "type": "ai_languageModel", "index": 0 },
+          { "node": "Property Knowledge Base", "type": "ai_languageModel", "index": 0 }
+        ]
+      ]
+    },
+    "Property Vector Store": {
+      "ai_vectorStore": [[{ "node": "Property Knowledge Base", "type": "ai_vectorStore", "index": 0 }]]
+    },
+    "Property Knowledge Base": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [[{ "node": "Property Vector Store", "type": "ai_embedding", "index": 0 }]]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [[{ "node": "AI Agent", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "Fixer Model": {
+      "ai_languageModel": [[{ "node": "Structured Output Parser", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Update Lead Record": {
+      "main": [
+        [
+          { "node": "Send WhatsApp Reply", "type": "main", "index": 0 },
+          { "node": "Handoff Requested?", "type": "main", "index": 0 },
+          { "node": "Just Entered Nurture?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Send WhatsApp Reply": {
+      "main": [[{ "node": "Qualified?", "type": "main", "index": 0 }]]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "WhatsApp Trigger": {
+      "main": [[{ "node": "Extract Message", "type": "main", "index": 0 }]]
+    },
+    "Find Active Lead": {
+      "main": [[{ "node": "Find Assigned Agent", "type": "main", "index": 0 }]]
+    },
+    "Find Assigned Agent": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Handoff Requested?": {
+      "main": [[{ "node": "Send Handoff Alert Email", "type": "main", "index": 0 }]]
+    },
+    "Qualified?": {
+      "main": [[{ "node": "Push Qualified Lead to Zoho", "type": "main", "index": 0 }]]
+    },
+    "Extract Message": {
+      "main": [[{ "node": "Has Message Content?", "type": "main", "index": 0 }]]
+    },
+    "Has Message Content?": {
+      "main": [[{ "node": "Find Active Lead", "type": "main", "index": 0 }]]
+    },
+    "Just Entered Nurture?": {
+      "main": [[{ "node": "Enroll in Nurture", "type": "main", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "Set Record Id", "type": "main", "index": 0 }]]
+    },
+    "Set Record Id": {
+      "main": [[{ "node": "Update Lead Record", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "UldxY2v3FM19a2C2"
+  }
+}
